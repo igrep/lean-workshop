@@ -226,3 +226,132 @@ theorem e_S_typable :
       simp
     · apply hastype.t_var
       simp
+
+
+def prog_B :=
+  (abs "g" ((tvar "Y").arrow (tvar "Z"))
+    (abs "f" ((tvar "X").arrow (tvar "Y"))
+      (abs "x" (tvar "X")
+        ((var "g").app ((var "f").app (var "x"))))))
+-- fun (g:Y->Z) (f:X->Y) (x:X) => g (f x)
+
+theorem prog_B_typable : ∃ (T : type),
+  hastype [] prog_B T := by
+  unfold prog_B
+  -- forall X Y Z. (g:Y->Z) -> (f:X->Y) -> (x:X) -> Z
+  exists ((tvar "Y").arrow (tvar "Z")).arrow
+    (((tvar "X").arrow (tvar "Y")).arrow
+      ((tvar "X").arrow (tvar "Z")))
+  apply hastype.t_abs
+  apply hastype.t_abs
+  apply hastype.t_abs
+  apply hastype.t_app (t1 := (tvar "Y"))
+  · apply hastype.t_var
+    simp
+  · apply hastype.t_app (t1 := (tvar "X"))
+    · apply hastype.t_var
+      simp
+    · apply hastype.t_var
+      simp
+
+
+def prog_C :=
+  (abs "f" ((tvar "X").arrow ((tvar "Y").arrow (tvar "Z" )))
+    (abs "y" (tvar "Y")
+      (abs "x" (tvar "X")
+        (((var "f").app (var "x")).app (var "y")))))
+-- (fun (f:X->Y->Z) (y:Y) (x:X) => f x y) : (X->Y->Z) -> Y -> X -> Z
+
+theorem prog_C_typable : ∃ (T : type),
+  hastype [] prog_C T := by
+  unfold prog_C
+  exists ((tvar "X").arrow ((tvar "Y").arrow (tvar "Z"))).arrow
+    ((tvar "Y").arrow ((tvar "X").arrow (tvar "Z")))
+  apply hastype.t_abs
+  apply hastype.t_abs
+  apply hastype.t_abs
+  apply hastype.t_app (t1 := (tvar "Y"))
+  · apply hastype.t_app (t1 := (tvar "X"))
+    · apply hastype.t_var
+      simp
+    · apply hastype.t_var
+      simp
+  · apply hastype.t_var
+    simp
+
+
+def prog_W_type :=
+  ((tvar "X").arrow ((tvar "X").arrow (tvar "Y"))).arrow
+    ((tvar "X").arrow (tvar "Y"))
+-- : (X->X->Y) -> (X->Y)
+
+theorem prog_W_typable : ∃ (e : expr),
+  hastype [] e prog_W_type := by
+  -- fun (f:X->X->Y) (x:X) => f x x
+  unfold prog_W_type
+  exists (abs "f" ((tvar "X").arrow ((tvar "X").arrow (tvar "Y")))
+    (abs "x" (tvar "X") (((var "f").app (var "x")).app (var "x"))))
+  apply hastype.t_abs
+  apply hastype.t_abs
+  apply hastype.t_app (t1 := (tvar "X"))
+  · apply hastype.t_app (t1 := (tvar "X"))
+    · apply hastype.t_var
+      simp
+    · apply hastype.t_var
+      simp
+  · apply hastype.t_var
+    simp
+
+
+def proposition_of_type (t : type) : proposition :=
+  match t with
+  | tvar x => atom x
+  | arrow t1 t2 =>
+    (proposition_of_type t1).implies (proposition_of_type t2)
+
+def assumptions_of_tenv (E : tenv) : List proposition :=
+  (E.map Prod.snd).map proposition_of_type
+
+theorem aot_XY :
+  assumptions_of_tenv
+    [("x", tvar "X"), ("y", tvar "Y")]
+  =
+    [atom "X", atom "Y"] := by
+  rfl
+
+
+theorem in_snd : ∀ (X Y Z : Type) (x : X) (y : Y) (f : Y → Z) (l : List (X × Y)),
+  (x, y) ∈ l → (f y) ∈ (l.map Prod.snd).map f := by
+  intro X Y Z x y f l h_in
+  cases l
+  case nil =>
+    simp at h_in
+  case cons hd tl =>
+    simp at h_in
+    cases h_in
+    case inl h =>
+      rw [← h]
+      simp
+    case inr h =>
+      simp
+      right
+      exists x, y
+
+
+theorem curry_howard : ∀ E e t,
+  hastype E e t →
+  provable (assumptions_of_tenv E) (proposition_of_type t) := by
+  intro E e t h_typing
+  induction h_typing
+  case t_var E x t h_in =>
+    apply provable.my_axiom
+    simp [assumptions_of_tenv]
+    exists x, t
+  case t_abs E x t1 e t2 h_typing ih =>
+    apply provable.implies_intro
+    apply ih
+  case t_app E e1 t1 t2 e2 h_typing1 ih1 h_typing2 ih2 =>
+    apply provable.implies_elim (p := proposition_of_type t1)
+    · rw [proposition_of_type] at h_typing2
+      exact h_typing2
+    · exact ih2
