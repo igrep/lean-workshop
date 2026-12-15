@@ -355,3 +355,182 @@ theorem curry_howard : ∀ E e t,
     · rw [proposition_of_type] at h_typing2
       exact h_typing2
     · exact ih2
+
+namespace Propositional
+
+inductive proposition where
+  | atom (id : String)
+  | implies (p q : proposition)
+  | and (p q : proposition)
+  | or (p q : proposition)
+  | false
+
+def not (f : proposition) : proposition :=
+  .implies f .false
+
+def true : proposition :=
+  .implies .false .false
+
+def iff (p q : proposition) :=
+  (p.implies q).and (q.implies p)
+
+inductive provable : List proposition → proposition → Prop where
+  -- The first four rules were part of our previous development.
+  | axiom : ∀ A p,
+      p ∈ A →
+      provable A p
+  | implies_intro : ∀ A p q,
+      provable (p :: A) q →
+      provable A (p.implies q)
+  | implies_elim : ∀ A p q,
+      provable A (p.implies q) →
+      provable A p →
+      provable A q
+  | false_elim : ∀ A p,
+      provable A .false →
+      provable A p
+  -- The next six rules are new.
+  | and_intro : ∀ A p q,
+      provable A p →
+      provable A q →
+      provable A (p.and q)
+  | and_elim_L : ∀ A p q,
+      provable A (p.and q) →
+      provable A p
+  | and_elim_R : ∀ A (p q: proposition),
+      provable A (p.and q) →
+      provable A q
+  | or_intro_L : ∀ A p q,
+      provable A p →
+      provable A (p.or q)
+  | or_intro_R : ∀ A (p q: proposition),
+      provable A q →
+      provable A (p.or q)
+  | or_elim : ∀ A p q r,
+      provable (p :: A) r →
+      provable (q :: A) r →
+      provable A (p.or q) →
+      provable A r
+
+theorem p_np_implies_false : ∀ (p : Prop),
+  p ∧ ¬ p → False := by
+  intro p h
+  rcases h with ⟨hp, hnp⟩
+  apply hnp
+  exact hp
+
+theorem false_iff_inconsistency : ∀ (p : proposition),
+  -- False ↔ p ∧ ¬ p
+  provable [] (iff .false (p.and (not p))) := by
+  intro p
+  unfold iff
+  apply provable.and_intro
+  · apply provable.implies_intro
+    apply provable.false_elim
+    apply provable.axiom
+    simp
+  · apply provable.implies_intro
+    apply provable.implies_elim (p := p)
+    · apply provable.and_elim_R (p := p)
+      unfold not
+      apply provable.axiom
+      simp
+    · apply provable.and_elim_L (q := (not p))
+      apply provable.axiom
+      simp
+      done
+
+theorem and_comm : ∀ (p q : proposition),
+  provable [] (iff (p.and q) (q.and p)) := by
+  intro p q
+  unfold iff
+  apply provable.and_intro
+  · apply provable.implies_intro
+    apply provable.and_intro
+    · apply provable.and_elim_R (p := p)
+      apply provable.axiom
+      simp
+    · apply provable.and_elim_L (q := q)
+      apply provable.axiom
+      simp
+  · apply provable.implies_intro
+    apply provable.and_intro
+    · apply provable.and_elim_R (p := q)
+      apply provable.axiom
+      simp
+    · apply provable.and_elim_L (q := p)
+      apply provable.axiom
+      simp
+
+theorem or_comm : ∀ (p q : proposition),
+  provable [] (iff (p.or q) (q.or p)) := by
+  intro p q
+  unfold iff
+  apply provable.and_intro
+  · apply provable.implies_intro
+    apply provable.or_elim (p := p) (q := q)
+    · apply provable.or_intro_R (q := p)
+      apply provable.axiom
+      simp
+    · apply provable.or_intro_L (p := q)
+      apply provable.axiom
+      simp
+    · apply provable.axiom
+      simp
+  · apply provable.implies_intro
+    apply provable.or_elim (p := q) (q := p)
+    · apply provable.or_intro_R (q := q)
+      apply provable.axiom
+      simp
+    · apply provable.or_intro_L (p := p)
+      apply provable.axiom
+      simp
+    · apply provable.axiom
+      simp
+
+theorem and_distr_or : ∀ (p q r : proposition),
+  provable [] (iff (p.and (q.or r)) ((p.and q).or (p.and r))) := by
+  intro p q r
+  unfold iff
+  apply provable.and_intro
+  · apply provable.implies_intro
+    apply provable.or_elim (p := q) (q := r)
+    · apply provable.or_intro_L
+      apply provable.and_intro
+      · apply provable.and_elim_L (q := (q.or r))
+        apply provable.axiom
+        simp
+      · apply provable.axiom
+        simp
+    · apply provable.or_intro_R
+      apply provable.and_intro
+      · apply provable.and_elim_L (q := (q.or r))
+        apply provable.axiom
+        simp
+      · apply provable.axiom
+        simp
+    · apply provable.and_elim_R (p := p)
+      apply provable.axiom
+      simp
+  · apply provable.implies_intro
+    apply provable.or_elim (p := (p.and q)) (q := (p.and r))
+    · apply provable.and_intro
+      · apply provable.and_elim_L (q := q)
+        apply provable.axiom
+        simp
+      · apply provable.or_intro_L
+        apply provable.and_elim_R (p := p)
+        apply provable.axiom
+        simp
+    · apply provable.and_intro
+      · apply provable.and_elim_L (q := r)
+        apply provable.axiom
+        simp
+      · apply provable.or_intro_R
+        apply provable.and_elim_R (p := p)
+        apply provable.axiom
+        simp
+    · apply provable.axiom
+      simp
+
+end Propositional
