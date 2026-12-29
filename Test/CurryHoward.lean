@@ -533,4 +533,129 @@ theorem and_distr_or : ∀ (p q r : proposition),
     · apply provable.axiom
       simp
 
+
+theorem or_distr_and : ∀ (p q r : proposition),
+  provable [] (iff (p.or (q.and r)) ((p.or q).and (p.or r))) := by
+  intro p q r
+  unfold iff
+  apply provable.and_intro
+  · apply provable.implies_intro
+    apply provable.and_intro
+    · apply provable.or_elim (p := p) (q := (q.and r))
+      · apply provable.or_intro_L
+        apply provable.axiom
+        simp
+      · apply provable.or_intro_R
+        apply provable.and_elim_L (q := r)
+        apply provable.axiom
+        simp
+      · apply provable.axiom
+        simp
+    · apply provable.or_elim (p := p) (q := (q.and r))
+      · apply provable.or_intro_L
+        apply provable.axiom
+        simp
+      · apply provable.or_intro_R
+        apply provable.and_elim_R (p := q)
+        apply provable.axiom
+        simp
+      · apply provable.axiom
+        simp
+  · apply provable.implies_intro
+    apply provable.or_elim (p := p) (q := q)
+    · apply provable.or_intro_L
+      apply provable.axiom
+      simp
+    · apply provable.or_elim (p := p) (q := r)
+      · apply provable.or_intro_L
+        apply provable.axiom
+        simp
+      · apply provable.or_intro_R
+        apply provable.and_intro
+        · apply provable.axiom
+          simp
+        · apply provable.axiom
+          simp
+      · apply provable.and_elim_R (p := (p.or q))
+        apply provable.axiom
+        simp
+    · apply provable.and_elim_L (q := (p.or r))
+      apply provable.axiom
+      simp
+
+inductive type where
+  | tvar (id : String)
+  | arrow (t1 t2 : type)
+  | product (t1 t2 : type)
+  | sum (t1 t2 : type)
+  | empty
+
+inductive expr where
+  | var (id : String)
+  | abs (id : String) (t : type) (e : expr)
+  | app (e1 e2 : expr)
+  | magic (t : type) (e : expr)
+  | pair (e1 e2 : expr)
+  | fst (e : expr)
+  | snd (e : expr)
+  | inl (e1 : expr)
+  | inr (e2 : expr)
+  | case (e : expr) (id1 : String) (t1 : type) (e1 : expr)
+                    (id2 : String) (t2 : type) (e2 : expr)
+
+abbrev tenv := List (String × type)
+
+inductive hastype : tenv → expr → type → Prop where
+  /- The first three rules were part of our previous development. -/
+  | t_var : ∀ E x t,
+      (x, t) ∈ E →
+      hastype E (.var x) t
+  | t_abs : ∀ E x t1 e t2,
+      hastype ((x, t1) :: E) e t2 →
+      hastype E (.abs x t1 e) (t1.arrow t2)
+  | t_app : ∀ E e1 t1 t2 e2,
+      hastype E e1 (t1.arrow t2) →
+      hastype E e2 t1 →
+      hastype E (e1.app e2) t2
+  /- The next seven rules are new. -/
+  | t_magic : ∀ E e t,
+      hastype E e empty →
+      hastype E (.magic t e) t
+  | t_pair : ∀ E e1 e2 t1 t2,
+      hastype E e1 t1 →
+      hastype E e2 t2 →
+      hastype E (e1.pair e2) (t1.product t2)
+  | t_fst : ∀ E e t1 t2,
+      hastype E e (t1.product t2) →
+      hastype E e.fst t1
+  | t_snd : ∀ E e t1 t2,
+      hastype E e (.product t1 t2) →
+      hastype E e.snd t2
+  | t_inl : ∀ E e t1 t2,
+      hastype E e t1 →
+      hastype E e.inl (t1.sum t2)
+  | t_inr : ∀ E e t1 t2,
+      hastype E e t2 →
+      hastype E e.inr (.sum t1 t2)
+  | t_case : ∀ E e x1 t1 e1 x2 t2 e2 t,
+      hastype E e (t1.sum t2) →
+      hastype ((x1, t1) :: E) e1 t →
+      hastype ((x2, t2) :: E) e2 t →
+      hastype E (e.case x1 t1 e1 x2 t2 e2) t
+
+theorem swap_product :
+  ∀ (t1 t2 : type), ∃ (e : expr),
+    hastype [] e ((t1.product t2).arrow (t2.product t1)) := by
+  intro t1 t2
+  exists
+    (.abs "p" (t1.product t2) ((expr.var "p").snd.pair (expr.var "p").fst))
+  apply hastype.t_abs
+  apply hastype.t_pair
+  · apply hastype.t_snd (t1 := t1)
+    apply hastype.t_var
+    simp
+  · apply hastype.t_fst (t2 := t2)
+    apply hastype.t_var
+    simp
+
 end Propositional
